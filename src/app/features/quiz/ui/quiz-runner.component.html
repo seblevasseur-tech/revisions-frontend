@@ -1,0 +1,168 @@
+@if (loadingSession()) {
+  <div class="state-screen">
+    <div class="spinner" aria-hidden="true"></div>
+    <p>Tirage aléatoire de 20 questions…</p>
+  </div>
+} @else if (sessionError()) {
+  <div class="state-screen">
+    <p class="error-text">{{ sessionError() }}</p>
+    <div class="state-actions">
+      <button type="button" class="btn-primary" (click)="startNewSession()">Réessayer</button>
+      <button type="button" class="btn-secondary" (click)="goHome()">Retour aux sections</button>
+    </div>
+  </div>
+} @else if (finished()) {
+  <app-quiz-result
+    [sectionTitle]="session()?.section?.title ?? ''"
+    [feedback]="finalFeedback()"
+    [loadingFeedback]="loadingFeedback()"
+    [records]="records()"
+    (retry)="startNewSession()"
+    (backToSections)="goHome()"
+  />
+} @else {
+  @if (currentQuestion(); as q) {
+  <header class="quiz-topbar">
+    <div class="topbar-row">
+      <button type="button" class="back-btn" (click)="requestExit()">
+        ← Sections
+      </button>
+      <div class="topbar-counter">
+        Question <strong>{{ currentIndex() + 1 }}</strong> / {{ totalQuestions() }}
+      </div>
+    </div>
+    <div class="topbar-section-name">{{ session()?.section?.title }}</div>
+    <div class="progress-track" role="progressbar" [attr.aria-valuenow]="progressPercent()" aria-valuemin="0" aria-valuemax="100">
+      <div class="progress-fill" [style.width.%]="progressPercent()"></div>
+    </div>
+  </header>
+
+  <main class="quiz-content">
+    <section class="question-card">
+      <div class="question-tags">
+        <span class="tag-theme">{{ q.subTheme }}</span>
+        @if (q.type === 'MULTIPLE_CHOICE') {
+          <span class="tag-mode tag-mode--multi">Plusieurs réponses</span>
+        } @else {
+          <span class="tag-mode">1 réponse</span>
+        }
+      </div>
+      <h1 class="question-prompt">{{ q.prompt }}</h1>
+    </section>
+
+    <section class="choices-list" role="group" [attr.aria-label]="q.type === 'MULTIPLE_CHOICE' ? 'Choix multiples' : 'Choix unique'">
+      @for (choice of q.choices; track choice.id; let i = $index) {
+        @let state = choiceState(choice.id);
+        <button
+          type="button"
+          class="choice-btn"
+          [class.choice-btn--selected]="state === 'selected'"
+          [class.choice-btn--correct]="state === 'correct'"
+          [class.choice-btn--missed]="state === 'missed'"
+          [class.choice-btn--wrong]="state === 'wrong'"
+          [class.choice-btn--dimmed]="state === 'dimmed'"
+          [disabled]="!!currentValidation() || validating()"
+          [attr.aria-pressed]="isSelected(choice.id)"
+          (click)="toggleChoice(choice)"
+        >
+          <span
+            class="choice-indicator"
+            [class.choice-indicator--square]="q.type === 'MULTIPLE_CHOICE'"
+          >
+            @if (state === 'correct' || state === 'missed') {
+              ✓
+            } @else if (state === 'wrong') {
+              ✕
+            } @else {
+              {{ letterFor(i) }}
+            }
+          </span>
+          <span class="choice-label">{{ choice.label }}</span>
+        </button>
+      }
+    </section>
+
+    @if (validationError()) {
+      <div class="inline-error" role="alert">{{ validationError() }}</div>
+    }
+
+    @if (currentValidation(); as res) {
+      <section #feedbackSection class="feedback-panel" [class.feedback-panel--ok]="res.correct" [class.feedback-panel--ko]="!res.correct">
+        <div class="feedback-header">
+          @if (res.correct) {
+            <span class="feedback-status feedback-status--ok">✓ Bonne réponse !</span>
+          } @else {
+            <span class="feedback-status feedback-status--ko">✕ Mauvaise réponse</span>
+          }
+          @if (q.difficulty === 'TRAP') {
+            <span class="trap-pill">Piège CAPA</span>
+          }
+        </div>
+
+        <p class="feedback-explanation">{{ res.explanation }}</p>
+
+        @if (res.trapNote) {
+          <div class="trap-box">
+            <div class="trap-title">⚠ Le piège à retenir</div>
+            <p>{{ res.trapNote }}</p>
+          </div>
+        }
+
+        <div class="source-card">
+          <div class="source-header">
+            <span class="source-pdf-badge">
+              📄 {{ res.source.pdfTitle }} · {{ formatPage(res.source.pdfPage, res.source.pdfPageCount) }}
+            </span>
+          </div>
+          <blockquote class="source-excerpt">« {{ res.source.excerpt }} »</blockquote>
+          @if (res.source.originRef) {
+            <div class="source-origin">Support d'origine : {{ res.source.originRef }}</div>
+          }
+        </div>
+      </section>
+    }
+  </main>
+
+  <footer class="sticky-action-bar">
+    @if (!currentValidation()) {
+      <button
+        type="button"
+        class="action-btn action-btn--validate"
+        [disabled]="!canValidate()"
+        (click)="validateCurrent()"
+      >
+        @if (validating()) {
+          Vérification…
+        } @else {
+          Valider
+        }
+      </button>
+    } @else {
+      <button
+        type="button"
+        class="action-btn action-btn--next"
+        (click)="nextStep()"
+      >
+        @if (isLastQuestion()) {
+          Voir mon score →
+        } @else {
+          Question suivante →
+        }
+      </button>
+    }
+  </footer>
+
+  @if (showExitConfirm()) {
+    <div class="modal-backdrop" (click)="cancelExit()">
+      <div class="modal-card" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+        <h2>Quitter cette session ?</h2>
+        <p>Ta progression en cours ({{ records().length }} / {{ totalQuestions() }}) sera oubliée.</p>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" (click)="cancelExit()">Continuer le quiz</button>
+          <button type="button" class="btn-danger" (click)="goHome()">Quitter</button>
+        </div>
+      </div>
+    </div>
+  }
+  }
+}

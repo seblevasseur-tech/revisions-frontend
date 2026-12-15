@@ -11,6 +11,9 @@ const distDir = fs.existsSync(path.join(browserDistDir, 'index.html')) ? browser
 const indexFile = path.join(distDir, 'index.html');
 const port = Number(process.env.PORT || 4200);
 const host = '0.0.0.0';
+const backendBaseUrl = (
+  process.env.BACKEND_URL || 'https://revisions-backend-production.up.railway.app'
+).replace(/\/+$/, '');
 
 const mimeTypes = {
   '.html': 'text/html; charset=utf-8',
@@ -50,8 +53,60 @@ function sendFile(res, filePath, isIndex = false) {
   });
 }
 
+function readRequestBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    req.on('data', (chunk) => chunks.push(chunk));
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+async function proxyApiRequest(req, res) {
+  const targetUrl = `${backendBaseUrl}${req.url}`;
+  try {
+    const method = req.method || 'GET';
+    const headers = {};
+    if (req.headers['content-type']) {
+      headers['content-type'] = req.headers['content-type'];
+    }
+    if (req.headers['accept']) {
+      headers['accept'] = req.headers['accept'];
+    }
+
+    const init = { method, headers };
+    if (method !== 'GET' && method !== 'HEAD') {
+      const body = await readRequestBody(req);
+      if (body.length > 0) {
+        init.body = body;
+      }
+    }
+
+    const upstream = await fetch(targetUrl, init);
+    const responseBuffer = Buffer.from(await upstream.arrayBuffer());
+    const contentType = upstream.headers.get('content-type') || 'application/json; charset=utf-8';
+
+    res.writeHead(upstream.status, {
+      'Content-Type': contentType,
+      'Cache-Control': 'no-store',
+    });
+    res.end(responseBuffer);
+  } catch (err) {
+    console.error(`API proxy error for ${targetUrl}:`, err);
+    res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ code: 'UPSTREAM_ERROR', message: 'Impossible de joindre le serveur de révisions.' }));
+  }
+}
+
 const server = http.createServer((req, res) => {
-  const urlPath = (req.url || '/').split('?')[0];
+  const rawUrl = req.url || '/';
+  const urlPath = rawUrl.split('?')[0];
+
+  if (urlPath === '/api' || urlPath.startsWith('/api/')) {
+    proxyApiRequest(req, res);
+    return;
+  }
+
   let safePath;
   try {
     safePath = decodeURIComponent(urlPath);
@@ -73,5 +128,5 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(port, host, () => {
-  console.log(`Revisions frontend serving ${distDir} on http://${host}:${port}`);
+  console.log(`Revisions frontend serving ${distDir} on http://${host}:${port} (API -> ${backendBaseUrl})`);
 });

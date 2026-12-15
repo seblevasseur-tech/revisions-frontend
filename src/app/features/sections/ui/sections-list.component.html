@@ -1,0 +1,56 @@
+<header class="hero">
+  <div class="hero-kicker">PARCOURS CAPA MACIF</div>
+  <h1>Révisions QCM</h1>
+  <p class="hero-subtitle">
+    Choisis un support PDF pour lancer une session aléatoire de 20 questions avec extraits et pages sources.
+  </p>
+  @if (!loading() && !error() && sections().length > 0) {
+    <div class="hero-stats">
+      <span class="stat-pill">{{ sections().length }} supports PDF</span>
+      <span class="stat-pill">{{ totalQuestions() }} questions sourcées</span>
+    </div>
+  }
+</header>
+
+<main class="sections-container">
+  @if (loading()) {
+    <div class="skeleton-list" aria-label="Chargement des sections">
+      @for (item of [1, 2, 3, 4, 5, 6]; track item) {
+        <div class="skeleton-card"></div>
+      }
+    </div>
+  } @else if (error()) {
+    <div class="error-box" role="alert">
+      <p>{{ error() }}</p>
+      <button type="button" class="retry-btn" (click)="loadSections()">Réessayer</button>
+    </div>
+  } @else {
+    <div class="section-list">
+      @for (section of sections(); track section.id; let i = $index) {
+        <button
+          type="button"
+          class="section-card"
+          (click)="startSection(section)"
+        >
+          <span class="section-badge" [style.background]="accentFor(i)">
+            {{ padIndex(i) }}
+          </span>
+          <span class="section-body">
+            <span class="section-title">{{ section.title }}</span>
+            <span class="section-subtitle">{{ section.subtitle }}</span>
+            <span class="section-meta">
+              <span class="meta-chip meta-chip--strong">{{ section.questionCount }} QCM</span>
+              <span class="meta-chip">{{ section.pageCount }} pages PDF</span>
+              <span class="meta-chip">Session {{ section.sessionSize }}</span>
+            </span>
+          </span>
+          <span class="section-chevron" aria-hidden="true">›</span>
+        </button>
+      }
+    </div>
+  }
+</main>
+
+<footer class="home-footer">
+  Mode entraînement éphémère : aucune réponse ni score n'est conservé après la session.
+</footer>

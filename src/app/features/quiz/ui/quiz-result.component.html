@@ -1,0 +1,97 @@
+<section class="result-page">
+  <div class="result-hero" [class]="toneClass()">
+    <div class="result-section">{{ sectionTitle() }}</div>
+
+    @if (loadingFeedback()) {
+      <div class="result-loading">Calcul du verdict CAPA…</div>
+    } @else {
+      @if (feedback(); as fb) {
+        <div class="result-badge">{{ fb.badge }}</div>
+        <div class="result-score">
+          <span class="score-value">{{ fb.score }}</span>
+          <span class="score-sep">/ {{ fb.total }}</span>
+        </div>
+        <div class="result-percent">{{ fb.percentage }} % de bonnes réponses</div>
+        <h1 class="result-title">{{ fb.title }}</h1>
+        <p class="result-message">{{ fb.message }}</p>
+      }
+    }
+  </div>
+
+  <div class="result-body">
+    <div class="kpi-grid">
+      <div class="kpi-card kpi-card--ok">
+        <span class="kpi-value">{{ correctCount() }}</span>
+        <span class="kpi-label">Bonnes réponses</span>
+      </div>
+      <div class="kpi-card kpi-card--ko">
+        <span class="kpi-value">{{ mistakes().length }}</span>
+        <span class="kpi-label">Erreurs</span>
+      </div>
+      <div class="kpi-card kpi-card--trap">
+        <span class="kpi-value">{{ trapsBeaten() }}/{{ totalTraps() }}</span>
+        <span class="kpi-label">Pièges déjoués</span>
+      </div>
+    </div>
+
+    <div class="result-actions">
+      <button type="button" class="btn-retry" (click)="retry.emit()">
+        Relancer 20 nouvelles questions
+      </button>
+      <button type="button" class="btn-home" (click)="backToSections.emit()">
+        Choisir une autre section
+      </button>
+    </div>
+
+    @if (mistakes().length > 0) {
+      <section class="mistakes-section">
+        <button
+          type="button"
+          class="mistakes-toggle"
+          [attr.aria-expanded]="mistakesExpanded()"
+          (click)="toggleMistakes()"
+        >
+          <span>Revoir mes erreurs ({{ mistakes().length }})</span>
+          <span class="toggle-arrow">{{ mistakesExpanded() ? '▲' : '▼' }}</span>
+        </button>
+
+        @if (mistakesExpanded()) {
+          <div class="mistakes-list">
+            @for (rec of mistakes(); track rec.question.id) {
+              <article class="mistake-card">
+                <div class="mistake-head">
+                  <span class="mistake-num">Q{{ rec.questionNumber }} · {{ rec.question.subTheme }}</span>
+                  <span class="mistake-page">
+                    📄 {{ formatPage(rec.validation.source.pdfPage, rec.validation.source.pdfPageCount) }}
+                  </span>
+                </div>
+                <h2 class="mistake-prompt">{{ rec.question.prompt }}</h2>
+                <div class="mistake-answers">
+                  <div class="mistake-answers-title">Bonne(s) réponse(s) :</div>
+                  <ul>
+                    @for (label of correctLabelsFor(rec); track label) {
+                      <li>{{ label }}</li>
+                    }
+                  </ul>
+                </div>
+                <p class="mistake-explanation">{{ rec.validation.explanation }}</p>
+                <blockquote class="mistake-excerpt">
+                  « {{ rec.validation.source.excerpt }} »
+                </blockquote>
+                @if (rec.validation.source.originRef) {
+                  <div class="mistake-origin">
+                    {{ rec.validation.source.pdfTitle }} — {{ rec.validation.source.originRef }}
+                  </div>
+                }
+              </article>
+            }
+          </div>
+        }
+      </section>
+    }
+
+    <p class="ephemeral-note">
+      Session éphémère : dès que tu relances ou quittes cet écran, tout est oublié.
+    </p>
+  </div>
+</section>
